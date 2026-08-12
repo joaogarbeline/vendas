@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { NewUserForm } from "@/components/users/NewUserForm";
 import { ToggleUserActiveButton } from "@/components/users/ToggleUserActiveButton";
+import { ResetPasswordButton } from "@/components/users/ResetPasswordButton";
 
 export default async function UsuariosPage() {
   const currentUser = await requireUser();
@@ -67,7 +68,10 @@ export default async function UsuariosPage() {
                 </td>
                 <td className="px-4 py-3 text-zinc-600">{formatDate(u.createdAt)}</td>
                 <td className="px-4 py-3 text-right">
-                  {u.id !== currentUser.id && <ToggleUserActiveButton userId={u.id} active={u.active} />}
+                  <div className="flex items-center justify-end gap-3">
+                    {u.passwordHash && <ResetPasswordButton userId={u.id} email={u.email} />}
+                    {u.id !== currentUser.id && <ToggleUserActiveButton userId={u.id} active={u.active} />}
+                  </div>
                 </td>
               </tr>
             ))}

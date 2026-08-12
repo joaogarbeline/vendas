@@ -31,6 +31,18 @@ export async function createUserAction(
   return {};
 }
 
+export async function resetUserPasswordAction(userId: string) {
+  await requireAdmin();
+
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) return { error: "Usuário não encontrado." };
+
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash: null } });
+
+  revalidatePath("/usuarios");
+  return {};
+}
+
 export async function setUserActiveAction(userId: string, active: boolean) {
   const admin = await requireAdmin();
   if (admin.id === userId && !active) {
