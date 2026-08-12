@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { randomBytes, createHash } from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
@@ -64,10 +65,13 @@ export async function getCurrentUser(): Promise<User | null> {
   return session.user;
 }
 
+// Nunca lança erro cru: se a sessão não existe/expirou (ex.: cookie antigo de um deploy
+// anterior, ou sessão encerrada por desativação de usuário), redireciona pro login em vez
+// de estourar uma exceção — isso vale tanto em páginas quanto dentro de Server Actions.
 export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) {
-    throw new Error("NAO_AUTENTICADO");
+    redirect("/login");
   }
   return user;
 }
@@ -75,7 +79,7 @@ export async function requireUser(): Promise<User> {
 export async function requireAdmin(): Promise<User> {
   const user = await requireUser();
   if (user.role !== "ADMIN") {
-    throw new Error("SEM_PERMISSAO");
+    redirect("/dashboard");
   }
   return user;
 }

@@ -5,10 +5,11 @@ FROM node:20-alpine AS build
 # python3/make/g++ são necessários para compilar o binário nativo do better-sqlite3
 RUN apk add --no-cache python3 make g++
 WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 COPY . .
 RUN npx prisma generate
@@ -19,7 +20,8 @@ FROM node:20-alpine AS runner
 RUN apk add --no-cache tzdata
 ENV NODE_ENV=production \
     TZ=America/Sao_Paulo \
-    PORT=3000
+    PORT=3000 \
+    NEXT_TELEMETRY_DISABLED=1
 
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
