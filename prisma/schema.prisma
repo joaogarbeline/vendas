@@ -29,8 +29,8 @@ enum StockMovementType {
 
 enum InstallmentStatus {
   PENDENTE
+  PARCIAL
   PAGO
-  ATRASADO
 }
 
 model User {

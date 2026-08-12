@@ -26,9 +26,10 @@ export async function getDashboardData(userId: string, days: number) {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const pendentes = installments.filter((i) => i.status === "PENDENTE");
-  const totalReceber = pendentes.reduce((s, i) => s + i.amount, 0);
-  const totalAtrasado = pendentes.filter((i) => i.dueDate < today).reduce((s, i) => s + i.amount, 0);
+  const remaining = (i: (typeof installments)[number]) => i.amount - (i.paidAmount ?? 0);
+  const pendentes = installments.filter((i) => i.status !== "PAGO");
+  const totalReceber = pendentes.reduce((s, i) => s + remaining(i), 0);
+  const totalAtrasado = pendentes.filter((i) => i.dueDate < today).reduce((s, i) => s + remaining(i), 0);
 
   // Série diária de faturamento
   const dayBuckets = new Map<string, number>();

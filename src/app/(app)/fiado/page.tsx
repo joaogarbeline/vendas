@@ -36,17 +36,24 @@ export default async function FiadoPage({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const enriched = installments.map((i) => ({
-    ...i,
-    overdue: i.status === "PENDENTE" && i.dueDate < today,
-  }));
+  const enriched = installments.map((i) => {
+    const paid = i.paidAmount ?? 0;
+    const remaining = Math.round((i.amount - paid) * 100) / 100;
+    return {
+      ...i,
+      paid,
+      remaining,
+      overdue: i.status !== "PAGO" && i.dueDate < today,
+    };
+  });
 
-  const totalPendente = enriched.filter((i) => i.status === "PENDENTE").reduce((s, i) => s + i.amount, 0);
-  const totalAtrasado = enriched.filter((i) => i.overdue).reduce((s, i) => s + i.amount, 0);
-  const totalRecebido = enriched.filter((i) => i.status === "PAGO").reduce((s, i) => s + (i.paidAmount ?? i.amount), 0);
+  const naoPagas = enriched.filter((i) => i.status !== "PAGO");
+  const totalPendente = naoPagas.reduce((s, i) => s + i.remaining, 0);
+  const totalAtrasado = naoPagas.filter((i) => i.overdue).reduce((s, i) => s + i.remaining, 0);
+  const totalRecebido = enriched.reduce((s, i) => s + i.paid, 0);
 
   const filtered = enriched.filter((i) => {
-    if (filter === "pendentes") return i.status === "PENDENTE";
+    if (filter === "pendentes") return i.status !== "PAGO";
     if (filter === "atrasadas") return i.overdue;
     if (filter === "pagas") return i.status === "PAGO";
     return true;
@@ -99,14 +106,14 @@ export default async function FiadoPage({
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-medium uppercase tracking-wide text-zinc-500">
             <tr>
               <th className="px-4 py-3">Cliente</th>
               <th className="px-4 py-3">Telefone</th>
               <th className="px-4 py-3">Parcela</th>
               <th className="px-4 py-3">Vencimento</th>
-              <th className="px-4 py-3 text-right">Valor</th>
+              <th className="px-4 py-3 text-right">Falta pagar</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3"></th>
             </tr>
@@ -127,7 +134,14 @@ export default async function FiadoPage({
                   {i.number}/{i.fiadoDebt.installmentsCount}
                 </td>
                 <td className="px-4 py-3 text-zinc-600">{formatDate(i.dueDate)}</td>
-                <td className="px-4 py-3 text-right font-medium text-zinc-900">{formatBRL(i.amount)}</td>
+                <td className="px-4 py-3 text-right">
+                  <div className="font-medium text-zinc-900">{formatBRL(i.remaining)}</div>
+                  {i.paid > 0 && i.status !== "PAGO" && (
+                    <div className="text-xs text-zinc-400">
+                      {formatBRL(i.paid)} pago de {formatBRL(i.amount)}
+                    </div>
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   {i.status === "PAGO" ? (
                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
@@ -137,6 +151,10 @@ export default async function FiadoPage({
                     <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
                       Atrasado
                     </span>
+                  ) : i.status === "PARCIAL" ? (
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                      Parcial
+                    </span>
                   ) : (
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                       Pendente
@@ -144,7 +162,7 @@ export default async function FiadoPage({
                   )}
                 </td>
                 <td className="px-4 py-3">
-                  <InstallmentActions installmentId={i.id} paid={i.status === "PAGO"} />
+                  <InstallmentActions installmentId={i.id} status={i.status} remaining={i.remaining} />
                 </td>
               </tr>
             ))}
