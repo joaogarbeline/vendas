@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+
+# sqlite local
+*.db
+*.db-journal
+/prisma/dev.db
+/data/
+
+# skills instaladas automaticamente pelo `prisma init` (auxílio de IA, não faz parte do app)
+/.agents/
+/.claude/
+/.windsurf/
+skills-lock.json

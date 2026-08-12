@@ -1,0 +1,157 @@
+// Prisma schema — Sistema de Controle Financeiro e Estoque
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum PaymentMethod {
+  PIX
+  DINHEIRO
+  CARTAO
+  FIADO
+}
+
+enum StockMovementType {
+  ENTRADA
+  VENDA
+  AJUSTE
+}
+
+enum InstallmentStatus {
+  PENDENTE
+  PAGO
+  ATRASADO
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String? // null até o usuário definir a senha no primeiro login
+  role         Role      @default(USER)
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions Session[]
+  products Product[]
+  sales    Sale[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Product {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  sku       String?
+  costPrice Float
+  salePrice Float
+  stockQty  Int      @default(0)
+  minStock  Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  saleItems       SaleItem[]
+  stockMovements  StockMovement[]
+
+  @@index([userId])
+}
+
+model StockMovement {
+  id        String            @id @default(cuid())
+  productId String
+  type      StockMovementType
+  qty       Int
+  note      String?
+  createdAt DateTime          @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  userId        String
+  paymentMethod PaymentMethod
+  totalAmount   Float
+  totalCost     Float
+  customerName  String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     SaleItem[]
+  fiadoDebt FiadoDebt?
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model SaleItem {
+  id             String @id @default(cuid())
+  saleId         String
+  productId      String
+  productName    String // snapshot do nome, caso o produto seja renomeado/excluído depois
+  qty            Int
+  unitCostPrice  Float
+  unitSalePrice  Float
+  subtotal       Float
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+}
+
+model FiadoDebt {
+  id                String   @id @default(cuid())
+  saleId            String   @unique
+  customerName      String
+  customerPhone     String
+  interestPercent   Float    @default(0)
+  totalWithInterest Float
+  installmentsCount Int
+  createdAt         DateTime @default(now())
+
+  sale         Sale               @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  installments FiadoInstallment[]
+}
+
+model FiadoInstallment {
+  id          String             @id @default(cuid())
+  fiadoDebtId String
+  number      Int
+  dueDate     DateTime
+  amount      Float
+  status      InstallmentStatus  @default(PENDENTE)
+  paidAt      DateTime?
+  paidAmount  Float?
+
+  fiadoDebt FiadoDebt @relation(fields: [fiadoDebtId], references: [id], onDelete: Cascade)
+
+  @@index([fiadoDebtId])
+  @@index([dueDate])
+}
