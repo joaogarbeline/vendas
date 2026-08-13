@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { checkEmailAction, loginAction } from "@/lib/actions/auth";
+import { checkEmailAction, loginAction, requestPasswordResetAction } from "@/lib/actions/auth";
 
 export function LoginForm() {
   const router = useRouter();
@@ -10,7 +10,16 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [resetSent, setResetSent] = useState(false);
   const [pending, startTransition] = useTransition();
+
+  function handleForgotPassword() {
+    setError(null);
+    startTransition(async () => {
+      await requestPasswordResetAction(email);
+      setResetSent(true);
+    });
+  }
 
   function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,6 +91,20 @@ export function LoginForm() {
         >
           {pending ? "Entrando..." : "Entrar"}
         </button>
+        {resetSent ? (
+          <p className="text-center text-xs text-emerald-600">
+            Se {email} tiver uma conta, enviamos um link para redefinir a senha. Confira sua caixa de entrada.
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={handleForgotPassword}
+            disabled={pending}
+            className="text-center text-xs font-medium text-indigo-600 hover:text-indigo-500 disabled:opacity-60"
+          >
+            Esqueci minha senha
+          </button>
+        )}
       </form>
     );
   }

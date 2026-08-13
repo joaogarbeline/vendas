@@ -41,6 +41,11 @@ Passo a passo:
    - `DATABASE_URL=file:/app/data/prod.db`
    - `ADMIN_EMAIL=jp.garbeline@gmail.com`
    - `NODE_ENV=production`
+   - `RESEND_API_KEY=<chave da API do Resend>` — usada para enviar o e-mail de "esqueci minha
+     senha" (link em `/reset-password`). Sem ela, o link é apenas logado no console do
+     container em vez de enviado — útil em dev, não em produção.
+   - `EMAIL_FROM=Triade Performance <contato@performancetriade.com.br>` — remetente exibido no
+     e-mail de redefinição de senha.
 5. **Porta**: o container expõe a porta `3000` (padrão detectado pelo EasyPanel).
 6. **Domínio**: adicione `vendas.performancetriade.com.br` nas configurações de domínio do serviço e
    ative o SSL automático (Let's Encrypt) do próprio EasyPanel.

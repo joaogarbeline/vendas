@@ -1,9 +1,19 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { createSession, destroySession, hashPassword, verifyPassword, getCurrentUser } from "@/lib/auth";
+import {
+  createSession,
+  destroySession,
+  hashPassword,
+  verifyPassword,
+  getCurrentUser,
+  createPasswordResetToken,
+  consumePasswordResetToken,
+} from "@/lib/auth";
+import { sendPasswordResetEmail } from "@/lib/email";
 
 type ActionResult = { error?: string } | undefined;
 
@@ -33,6 +43,11 @@ function registerFailure(email: string) {
 function clearFailures(email: string) {
   failedAttempts.delete(email);
 }
+
+// Evita reenvio em rajada do e-mail de redefinição (mesmo motivo do bloqueio acima: em
+// memória, processo único, sem Redis).
+const lastResetRequest = new Map<string, number>();
+const RESET_COOLDOWN_MS = 2 * 60 * 1000;
 
 const emailSchema = z.string().trim().toLowerCase().email("E-mail inválido");
 
@@ -74,6 +89,36 @@ export async function loginAction(rawEmail: string, password: string): Promise<A
   redirect("/dashboard");
 }
 
+// Pede o e-mail de redefinição de senha. Responde sempre com sucesso (mesmo se o e-mail não
+// existir ou o usuário estiver inativo/sem senha ainda), pra não revelar quais e-mails têm
+// conta — só dispara o envio quando encontra um usuário ativo com senha já definida.
+export async function requestPasswordResetAction(rawEmail: string): Promise<ActionResult> {
+  const parsed = emailSchema.safeParse(rawEmail);
+  if (!parsed.success) return { error: "E-mail inválido." };
+  const email = parsed.data;
+
+  const last = lastResetRequest.get(email);
+  if (last && Date.now() - last < RESET_COOLDOWN_MS) {
+    return {};
+  }
+  lastResetRequest.set(email, Date.now());
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user && user.active && user.passwordHash) {
+    const token = await createPasswordResetToken(user.id);
+    const store = await headers();
+    const host = store.get("host") ?? "localhost:3000";
+    const proto = store.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+    const resetUrl = `${proto}://${host}/reset-password?token=${token}`;
+
+    await sendPasswordResetEmail(email, resetUrl).catch((err) => {
+      console.error("[requestPasswordResetAction] falha ao enviar e-mail:", err);
+    });
+  }
+
+  return {};
+}
+
 const passwordSchema = z
   .string()
   .min(8, "A senha precisa ter pelo menos 8 caracteres");
@@ -103,6 +148,32 @@ export async function setPasswordAction(
 
   const passwordHash = await hashPassword(password);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+
+  await createSession(user.id);
+  redirect("/dashboard");
+}
+
+export async function resetPasswordWithTokenAction(
+  token: string,
+  password: string,
+  confirmPassword: string
+): Promise<ActionResult> {
+  const parsedPassword = passwordSchema.safeParse(password);
+  if (!parsedPassword.success) return { error: parsedPassword.error.issues[0].message };
+
+  if (password !== confirmPassword) {
+    return { error: "As senhas não coincidem." };
+  }
+
+  const user = await consumePasswordResetToken(token);
+  if (!user) {
+    return { error: "Link inválido ou expirado. Solicite uma nova redefinição." };
+  }
+
+  const passwordHash = await hashPassword(password);
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+  // Encerra sessões existentes: quem tinha acesso antes do reset não deveria continuar logado.
+  await prisma.session.deleteMany({ where: { userId: user.id } });
 
   await createSession(user.id);
   redirect("/dashboard");

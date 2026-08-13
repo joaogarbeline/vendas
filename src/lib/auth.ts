@@ -8,6 +8,7 @@ import type { User } from "@/generated/prisma/client";
 
 const SESSION_COOKIE = "session";
 const SESSION_DAYS = 30;
+const RESET_TOKEN_HOURS = 1;
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 12);
@@ -46,6 +47,37 @@ export async function destroySession() {
     await prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
   store.delete(SESSION_COOKIE);
+}
+
+// Gera um token de redefinição de senha (enviado por e-mail) e descarta qualquer token
+// anterior ainda válido do usuário, para que só o link mais recente funcione.
+export async function createPasswordResetToken(userId: string) {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + RESET_TOKEN_HOURS * 60 * 60 * 1000);
+
+  await prisma.passwordResetToken.deleteMany({ where: { userId } });
+  await prisma.passwordResetToken.create({
+    data: { userId, tokenHash: hashToken(token), expiresAt },
+  });
+
+  return token;
+}
+
+// Valida e consome (marca como usado) um token de redefinição. Retorna o usuário dono do
+// token, ou null se o token não existir, já tiver sido usado, estiver expirado ou o usuário
+// estiver inativo.
+export async function consumePasswordResetToken(token: string): Promise<User | null> {
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { user: true },
+  });
+
+  if (!record || record.usedAt || record.expiresAt < new Date() || !record.user.active) {
+    return null;
+  }
+
+  await prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+  return record.user;
 }
 
 export async function getCurrentUser(): Promise<User | null> {
