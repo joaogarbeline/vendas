@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { createSaleAction, type SaleActionResult } from "@/lib/actions/sales";
+import { createSaleAction, updateSaleAction, type SaleActionResult } from "@/lib/actions/sales";
 import { formatBRL } from "@/lib/format";
 
 type Product = {
@@ -17,6 +17,17 @@ type CartItem = {
   unitSalePrice: number;
   qty: number;
   maxStock: number;
+};
+
+type InitialSale = {
+  items: CartItem[];
+  paymentMethod: (typeof PAYMENT_METHODS)[number]["value"];
+  customerName?: string;
+  customerPhone?: string;
+  installmentsCount?: number;
+  interestPercent?: number;
+  firstDueDate?: string;
+  intervalDays?: number;
 };
 
 const PAYMENT_METHODS = [
@@ -36,13 +47,35 @@ function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function NewSaleForm({ products }: { products: Product[] }) {
-  const [state, formAction, pending] = useActionState<SaleActionResult, FormData>(createSaleAction, undefined);
+export function SaleForm({
+  products,
+  saleId,
+  submitLabel,
+  pendingLabel,
+  initial,
+}: {
+  products: Product[];
+  /** Presente em modo de edição: liga a submissão a updateSaleAction(saleId, ...). */
+  saleId?: string;
+  submitLabel?: string;
+  pendingLabel?: string;
+  initial?: InitialSale;
+}) {
+  const action = saleId
+    ? (updateSaleAction.bind(null, saleId) as (
+        prev: SaleActionResult,
+        formData: FormData
+      ) => Promise<SaleActionResult>)
+    : createSaleAction;
 
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [state, formAction, pending] = useActionState<SaleActionResult, FormData>(action, undefined);
+
+  const [cart, setCart] = useState<CartItem[]>(initial?.items ?? []);
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id ?? "");
   const [qty, setQty] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<(typeof PAYMENT_METHODS)[number]["value"]>("PIX");
+  const [paymentMethod, setPaymentMethod] = useState<(typeof PAYMENT_METHODS)[number]["value"]>(
+    initial?.paymentMethod ?? "PIX"
+  );
 
   const total = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitSalePrice * item.qty, 0),
@@ -178,6 +211,7 @@ export function NewSaleForm({ products }: { products: Product[] }) {
                 <label className="block text-xs font-medium text-zinc-600">Nome do cliente</label>
                 <input
                   name="customerName"
+                  defaultValue={initial?.customerName}
                   required={paymentMethod === "FIADO"}
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
@@ -186,6 +220,7 @@ export function NewSaleForm({ products }: { products: Product[] }) {
                 <label className="block text-xs font-medium text-zinc-600">Telefone (para cobrança)</label>
                 <input
                   name="customerPhone"
+                  defaultValue={initial?.customerPhone}
                   required={paymentMethod === "FIADO"}
                   placeholder="(11) 99999-9999"
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -200,7 +235,7 @@ export function NewSaleForm({ products }: { products: Product[] }) {
                   name="installmentsCount"
                   min={1}
                   max={36}
-                  defaultValue={1}
+                  defaultValue={initial?.installmentsCount ?? 1}
                   required={paymentMethod === "FIADO"}
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
@@ -212,7 +247,7 @@ export function NewSaleForm({ products }: { products: Product[] }) {
                   name="interestPercent"
                   min={0}
                   step="0.1"
-                  defaultValue={0}
+                  defaultValue={initial?.interestPercent ?? 0}
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -221,7 +256,7 @@ export function NewSaleForm({ products }: { products: Product[] }) {
                 <input
                   type="date"
                   name="firstDueDate"
-                  defaultValue={todayISO()}
+                  defaultValue={initial?.firstDueDate ?? todayISO()}
                   required={paymentMethod === "FIADO"}
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
@@ -230,7 +265,7 @@ export function NewSaleForm({ products }: { products: Product[] }) {
                 <label className="block text-xs font-medium text-zinc-600">Intervalo</label>
                 <select
                   name="intervalDays"
-                  defaultValue="30"
+                  defaultValue={String(initial?.intervalDays ?? 30)}
                   className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   {INTERVAL_OPTIONS.map((o) => (
@@ -255,7 +290,9 @@ export function NewSaleForm({ products }: { products: Product[] }) {
         disabled={pending || cart.length === 0}
         className="rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-60"
       >
-        {pending ? "Registrando venda..." : `Finalizar venda${cart.length > 0 ? " — " + formatBRL(total) : ""}`}
+        {pending
+          ? pendingLabel ?? (saleId ? "Salvando..." : "Registrando venda...")
+          : `${submitLabel ?? (saleId ? "Salvar alterações" : "Finalizar venda")}${cart.length > 0 ? " — " + formatBRL(total) : ""}`}
       </button>
     </form>
   );

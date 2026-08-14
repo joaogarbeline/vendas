@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { NewSaleForm } from "@/components/sales/NewSaleForm";
+import { SaleForm } from "@/components/sales/SaleForm";
 
 export default async function NovaVendaPage() {
   const user = await requireUser();
@@ -13,7 +13,7 @@ export default async function NovaVendaPage() {
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="mb-6 text-lg font-semibold text-zinc-900">Nova venda</h1>
-      <NewSaleForm products={products} />
+      <SaleForm products={products} />
     </div>
   );
 }
